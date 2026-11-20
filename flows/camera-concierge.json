@@ -1112,7 +1112,7 @@
   "areaId": [],
   "deviceId": [],
   "entityId": [],
-  "data": "{\"url\": \"http://10.0.0.252:8123\" & $substringAfter(url, \".ui.nabu.casa\"), \"filename\": \"doorbell_snapshot.jpg\", \"overwrite\": true}",
+  "data": "{\"url\": \"http://10.0.0.252:8123\" & $replace(url, /^https?:\\/\\/[^\\/]+/, \"\"), \"filename\": \"doorbell_snapshot.jpg\", \"overwrite\": true}",
   "dataType": "jsonata",
   "mergeContext": "",
   "mustacheAltTags": false,
