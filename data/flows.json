@@ -72,6 +72,13 @@
         "info": "Reolink doorbell button press via the camera's own webhook (no integration connection). Testing stage: pushes Colm only; move to dispatch: camera once proven."
     },
     {
+        "id": "tab-hn",
+        "type": "tab",
+        "label": "HA notifications",
+        "disabled": false,
+        "info": "Home Assistant automations send phone pushes here with the home_notify event, so the Household page decides who gets them and each person's quiet hours apply.\ngroup home: whoever has Home reminders on, held in their quiet hours.\ngroup home_urgent: whoever has Home reminders on, any hour.\ngroup people: the person ids in the event, held in their quiet hours."
+    },
+    {
         "id": "sf-seed-watch",
         "type": "subflow",
         "name": "seed: entity -> context (self-heal)",
@@ -570,6 +577,47 @@
             [
                 "sf-dispatch-log"
             ]
+        ]
+    },
+    {
+        "id": "sf-dispatch-tick",
+        "type": "inject",
+        "z": "sf-dispatch-notify",
+        "name": "quiet hours tick 60s",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "60",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "__sf_quiet_tick",
+        "x": 180,
+        "y": 180,
+        "wires": [
+            [
+                "sf-dispatch-get"
+            ]
+        ]
+    },
+    {
+        "id": "sf-dispatch-log",
+        "type": "file",
+        "z": "sf-dispatch-notify",
+        "name": "quiet hours send log",
+        "filename": "/data/quiet_send.log",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": false,
+        "overwriteFile": "false",
+        "encoding": "none",
+        "x": 420,
+        "y": 120,
+        "wires": [
+            []
         ]
     },
     {
@@ -1319,7 +1367,7 @@
             }
         ],
         "event_type": "state_changed",
-        "x": 210,
+        "x": 470,
         "y": 40,
         "wires": [
             [
@@ -1338,7 +1386,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 570,
+        "x": 830,
         "y": 40,
         "wires": [
             [
@@ -2506,7 +2554,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 760,
+        "x": 720,
         "y": 20,
         "wires": [
             [
@@ -2635,6 +2683,36 @@
         "x": 255,
         "y": 40,
         "wires": []
+    },
+    {
+        "id": "cam-cast-haurl",
+        "type": "ha-api",
+        "z": "tab-cam",
+        "name": "HA external URL (for the cast)",
+        "server": "ha-server",
+        "version": 1,
+        "debugenabled": false,
+        "protocol": "websocket",
+        "method": "get",
+        "path": "",
+        "data": "{\"type\":\"get_config\"}",
+        "dataType": "json",
+        "responseType": "json",
+        "outputProperties": [
+            {
+                "property": "ha_config",
+                "propertyType": "msg",
+                "value": "",
+                "valueType": "results"
+            }
+        ],
+        "x": 1530,
+        "y": 820,
+        "wires": [
+            [
+                "cam-cast"
+            ]
+        ]
     },
     {
         "id": "heat-tick",
@@ -2861,7 +2939,7 @@
             }
         ],
         "queue": "none",
-        "x": 510,
+        "x": 670,
         "y": 380,
         "wires": [
             [
@@ -3185,8 +3263,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 320,
-        "y": 450,
+        "x": 400,
+        "y": 480,
         "wires": [
             [
                 "heat-fc-get"
@@ -3238,7 +3316,7 @@
         "topic": "",
         "payload": "",
         "payloadType": "date",
-        "x": 140,
+        "x": 460,
         "y": 40,
         "wires": [
             [
@@ -3258,7 +3336,7 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 380,
+        "x": 850,
         "y": 40,
         "wires": []
     },
@@ -3428,8 +3506,8 @@
         "mustacheAltTags": false,
         "outputProperties": [],
         "queue": "none",
-        "x": 1190,
-        "y": 520,
+        "x": 1410,
+        "y": 500,
         "wires": [
             []
         ]
@@ -4201,7 +4279,7 @@
         "links": [
             "nr-err-in"
         ],
-        "x": 255,
+        "x": 725,
         "y": 40,
         "wires": []
     },
@@ -4217,8 +4295,8 @@
                 "value": "security"
             }
         ],
-        "x": 950,
-        "y": 580,
+        "x": 1100,
+        "y": 500,
         "wires": [
             [
                 "na-notify"
@@ -5503,8 +5581,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1500,
-        "y": 1080,
+        "x": 1790,
+        "y": 240,
         "wires": [
             [
                 "ih-send"
@@ -5518,8 +5596,8 @@
         "name": "catch all errors",
         "scope": null,
         "uncaught": false,
-        "x": 1300,
-        "y": 1080,
+        "x": 1320,
+        "y": 180,
         "wires": [
             [
                 "nr-err-fn"
@@ -5542,8 +5620,8 @@
             "nr-err-out-tab-dbw",
             "nr-err-out-tab-hn"
         ],
-        "x": 1335,
-        "y": 1120,
+        "x": 1505,
+        "y": 300,
         "wires": [
             [
                 "nr-err-fn"
@@ -5581,6 +5659,104 @@
                 "ih-src-fn"
             ]
         ]
+    },
+    {
+        "id": "ih-b-ubill-in",
+        "type": "http in",
+        "z": "tab-ih",
+        "name": "Utility bills problem",
+        "url": "/ih-utility-bills",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 1160,
+        "wires": [
+            [
+                "ih-b-ubill-fn",
+                "ih-b-ubill-resp",
+                "ih-src-fn"
+            ]
+        ]
+    },
+    {
+        "id": "ih-b-ubill-fn",
+        "type": "function",
+        "z": "tab-ih",
+        "name": "Utility bills problem build",
+        "func": "var b=global.get('parseWebhookBody')(msg.payload);\nvar items=Array.isArray(b.items)?b.items:[];\nif(b.crashed===true||b.crashed==='true'){\n  return {cat:'Service',sub:'Utility bills',\n    message:'The utility-bills run crashed before finishing: '+(items[0]||'unknown error').toString().slice(0,300)+'\\nSee the utility-bills log.',\n    tag:'utility_bills'};\n}\nvar n=Number(b.problems)||0;\nvar lines=items.slice(0,5).join('\\n');\nvar more=items.length>5?'\\n+'+(items.length-5)+' more':'';\nreturn {cat:'Service',sub:'Utility bills',\n  message:n+' bill'+(n===1?'':'s')+' could not be read and '+(n===1?'was':'were')+' not written to InfluxDB:\\n'+lines+more+'\\nSee the utility-bills log.',\n  tag:'utility_bills'};\n",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 1160,
+        "wires": [
+            [
+                "ih-send"
+            ]
+        ]
+    },
+    {
+        "id": "ih-b-ubill-resp",
+        "type": "http response",
+        "z": "tab-ih",
+        "name": "200",
+        "statusCode": "200",
+        "headers": {},
+        "x": 410,
+        "y": 1200,
+        "wires": []
+    },
+    {
+        "id": "ih-b-panda-in",
+        "type": "http in",
+        "z": "tab-ih",
+        "name": "Panda invoices failed",
+        "url": "/ih-panda-invoices",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 1240,
+        "wires": [
+            [
+                "ih-b-panda-fn",
+                "ih-b-panda-resp",
+                "ih-src-fn"
+            ]
+        ]
+    },
+    {
+        "id": "ih-b-panda-fn",
+        "type": "function",
+        "z": "tab-ih",
+        "name": "Panda invoices failed build",
+        "func": "var b=global.get('parseWebhookBody')(msg.payload);\nvar m=(b.message||'unknown error').toString().slice(0,400);\nreturn {cat:'Service',sub:'Panda invoices',\n  message:m+'\\nSee the panda-waste-data-scraper log.',\n  tag:'panda_invoices'};\n",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 1240,
+        "wires": [
+            [
+                "ih-send"
+            ]
+        ]
+    },
+    {
+        "id": "ih-b-panda-resp",
+        "type": "http response",
+        "z": "tab-ih",
+        "name": "200",
+        "statusCode": "200",
+        "headers": {},
+        "x": 410,
+        "y": 1280,
+        "wires": []
     },
     {
         "id": "ih-b-pl-in",
@@ -5695,8 +5871,8 @@
         "topic": "reconcile-timers",
         "payload": "",
         "payloadType": "date",
-        "x": 330,
-        "y": 40,
+        "x": 690,
+        "y": 60,
         "wires": [
             [
                 "iw-engine"
@@ -7549,8 +7725,8 @@
         "mustacheAltTags": false,
         "outputProperties": [],
         "queue": "none",
-        "x": 600,
-        "y": 100,
+        "x": 710,
+        "y": 80,
         "wires": [
             []
         ]
@@ -7599,182 +7775,6 @@
         "x": 255,
         "y": 40,
         "wires": []
-    },
-    {
-        "id": "cam-cast-haurl",
-        "type": "ha-api",
-        "z": "tab-cam",
-        "name": "HA external URL (for the cast)",
-        "server": "ha-server",
-        "version": 1,
-        "debugenabled": false,
-        "protocol": "websocket",
-        "method": "get",
-        "path": "",
-        "data": "{\"type\":\"get_config\"}",
-        "dataType": "json",
-        "responseType": "json",
-        "outputProperties": [
-            {
-                "property": "ha_config",
-                "propertyType": "msg",
-                "value": "",
-                "valueType": "results"
-            }
-        ],
-        "x": 1530,
-        "y": 820,
-        "wires": [
-            [
-                "cam-cast"
-            ]
-        ]
-    },
-    {
-        "id": "ih-b-ubill-in",
-        "type": "http in",
-        "z": "tab-ih",
-        "name": "Utility bills problem",
-        "url": "/ih-utility-bills",
-        "method": "post",
-        "upload": false,
-        "swaggerDoc": "",
-        "x": 150,
-        "y": 1160,
-        "wires": [
-            [
-                "ih-b-ubill-fn",
-                "ih-b-ubill-resp",
-                "ih-src-fn"
-            ]
-        ]
-    },
-    {
-        "id": "ih-b-ubill-fn",
-        "type": "function",
-        "z": "tab-ih",
-        "name": "Utility bills problem build",
-        "func": "var b=global.get('parseWebhookBody')(msg.payload);\nvar items=Array.isArray(b.items)?b.items:[];\nif(b.crashed===true||b.crashed==='true'){\n  return {cat:'Service',sub:'Utility bills',\n    message:'The utility-bills run crashed before finishing: '+(items[0]||'unknown error').toString().slice(0,300)+'\\nSee the utility-bills log.',\n    tag:'utility_bills'};\n}\nvar n=Number(b.problems)||0;\nvar lines=items.slice(0,5).join('\\n');\nvar more=items.length>5?'\\n+'+(items.length-5)+' more':'';\nreturn {cat:'Service',sub:'Utility bills',\n  message:n+' bill'+(n===1?'':'s')+' could not be read and '+(n===1?'was':'were')+' not written to InfluxDB:\\n'+lines+more+'\\nSee the utility-bills log.',\n  tag:'utility_bills'};\n",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 410,
-        "y": 1160,
-        "wires": [
-            [
-                "ih-send"
-            ]
-        ]
-    },
-    {
-        "id": "ih-b-ubill-resp",
-        "type": "http response",
-        "z": "tab-ih",
-        "name": "200",
-        "statusCode": "200",
-        "headers": {},
-        "x": 410,
-        "y": 1200,
-        "wires": []
-    },
-    {
-        "id": "ih-b-panda-in",
-        "type": "http in",
-        "z": "tab-ih",
-        "name": "Panda invoices failed",
-        "url": "/ih-panda-invoices",
-        "method": "post",
-        "upload": false,
-        "swaggerDoc": "",
-        "x": 150,
-        "y": 1240,
-        "wires": [
-            [
-                "ih-b-panda-fn",
-                "ih-b-panda-resp",
-                "ih-src-fn"
-            ]
-        ]
-    },
-    {
-        "id": "ih-b-panda-fn",
-        "type": "function",
-        "z": "tab-ih",
-        "name": "Panda invoices failed build",
-        "func": "var b=global.get('parseWebhookBody')(msg.payload);\nvar m=(b.message||'unknown error').toString().slice(0,400);\nreturn {cat:'Service',sub:'Panda invoices',\n  message:m+'\\nSee the panda-waste-data-scraper log.',\n  tag:'panda_invoices'};\n",
-        "outputs": 1,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 410,
-        "y": 1240,
-        "wires": [
-            [
-                "ih-send"
-            ]
-        ]
-    },
-    {
-        "id": "ih-b-panda-resp",
-        "type": "http response",
-        "z": "tab-ih",
-        "name": "200",
-        "statusCode": "200",
-        "headers": {},
-        "x": 410,
-        "y": 1280,
-        "wires": []
-    },
-    {
-        "id": "sf-dispatch-tick",
-        "type": "inject",
-        "z": "sf-dispatch-notify",
-        "name": "quiet hours tick 60s",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "60",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "__sf_quiet_tick",
-        "x": 180,
-        "y": 180,
-        "wires": [
-            [
-                "sf-dispatch-get"
-            ]
-        ]
-    },
-    {
-        "id": "sf-dispatch-log",
-        "type": "file",
-        "z": "sf-dispatch-notify",
-        "name": "quiet hours send log",
-        "filename": "/data/quiet_send.log",
-        "filenameType": "str",
-        "appendNewline": false,
-        "createDir": false,
-        "overwriteFile": "false",
-        "encoding": "none",
-        "x": 420,
-        "y": 120,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "tab-hn",
-        "type": "tab",
-        "label": "HA notifications",
-        "disabled": false,
-        "info": "Home Assistant automations send phone pushes here with the home_notify event, so the Household page decides who gets them and each person's quiet hours apply.\ngroup home: whoever has Home reminders on, held in their quiet hours.\ngroup home_urgent: whoever has Home reminders on, any hour.\ngroup people: the person ids in the event, held in their quiet hours."
     },
     {
         "id": "hn-ev",
@@ -7855,8 +7855,8 @@
                 "value": "yes"
             }
         ],
-        "x": 580,
-        "y": 60,
+        "x": 710,
+        "y": 40,
         "wires": [
             [
                 "hn-notify"
@@ -7890,8 +7890,8 @@
                 "value": "yes"
             }
         ],
-        "x": 580,
-        "y": 100,
+        "x": 690,
+        "y": 120,
         "wires": [
             [
                 "hn-notify"
@@ -7925,8 +7925,8 @@
                 "value": "yes"
             }
         ],
-        "x": 580,
-        "y": 140,
+        "x": 700,
+        "y": 220,
         "wires": [
             [
                 "hn-notify"
@@ -7951,8 +7951,8 @@
         "mustacheAltTags": false,
         "outputProperties": [],
         "queue": "none",
-        "x": 850,
-        "y": 100,
+        "x": 1180,
+        "y": 140,
         "wires": [
             []
         ]

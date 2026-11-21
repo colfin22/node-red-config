@@ -76,8 +76,8 @@
   "mustacheAltTags": false,
   "outputProperties": [],
   "queue": "none",
-  "x": 600,
-  "y": 100,
+  "x": 710,
+  "y": 80,
   "wires": [
    []
   ]

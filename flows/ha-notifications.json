@@ -85,8 +85,8 @@
     "value": "yes"
    }
   ],
-  "x": 580,
-  "y": 60,
+  "x": 710,
+  "y": 40,
   "wires": [
    [
     "hn-notify"
@@ -120,8 +120,8 @@
     "value": "yes"
    }
   ],
-  "x": 580,
-  "y": 100,
+  "x": 690,
+  "y": 120,
   "wires": [
    [
     "hn-notify"
@@ -155,8 +155,8 @@
     "value": "yes"
    }
   ],
-  "x": 580,
-  "y": 140,
+  "x": 700,
+  "y": 220,
   "wires": [
    [
     "hn-notify"
@@ -181,8 +181,8 @@
   "mustacheAltTags": false,
   "outputProperties": [],
   "queue": "none",
-  "x": 850,
-  "y": 100,
+  "x": 1180,
+  "y": 140,
   "wires": [
    []
   ]

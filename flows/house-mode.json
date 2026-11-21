@@ -753,7 +753,7 @@
    }
   ],
   "event_type": "state_changed",
-  "x": 210,
+  "x": 470,
   "y": 40,
   "wires": [
    [
@@ -772,7 +772,7 @@
   "initialize": "",
   "finalize": "",
   "libs": [],
-  "x": 570,
+  "x": 830,
   "y": 40,
   "wires": [
    [
