@@ -1,0 +1,212 @@
+[
+ {
+  "id": "tab-ah",
+  "type": "tab",
+  "label": "Assist History",
+  "disabled": false,
+  "info": "Read-only history lookup (Frigate camera visits, doorbell presses, door/window openings) for the House AI voice assistant. Called by HA rest_command.assist_history via script.house_history. Needs ASSIST_HISTORY_TOKEN in .env.",
+  "env": []
+ },
+ {
+  "id": "ah-in",
+  "type": "http in",
+  "z": "tab-ah",
+  "name": "POST /assist/history",
+  "url": "/assist/history",
+  "method": "post",
+  "upload": false,
+  "swaggerDoc": "",
+  "x": 150,
+  "y": 120,
+  "wires": [
+   [
+    "ah-auth"
+   ]
+  ]
+ },
+ {
+  "id": "ah-auth",
+  "type": "function",
+  "z": "tab-ah",
+  "name": "check token + read question",
+  "func": "// Assist History (03-12-2026): read-only lookup for the House AI voice assistant.\n// HA's script \"House history\" calls this through rest_command. Only requests that\n// carry the shared token (ASSIST_HISTORY_TOKEN in .env / HA secrets) are answered.\nconst tok = env.get('ASSIST_HISTORY_TOKEN');\nconst got = (msg.req && msg.req.headers && msg.req.headers['x-assist-token']) || '';\nif (!tok || got !== tok) {\n  node.warn('assist history: refused request without a valid token');\n  msg.statusCode = 403; msg.payload = {error: 'forbidden'};\n  return [null, msg];\n}\nlet b = msg.payload;\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nb = b || {};\nconst what = ['cameras', 'doors', 'both'].includes(String(b.what)) ? String(b.what) : 'both';\nlet hours = Number(b.hours); if (!isFinite(hours) || hours <= 0) hours = 24;\nhours = Math.min(168, Math.max(1, Math.round(hours)));\nconst now = Date.now();\nmsg.q = {what: what, hours: hours, target: String(b.target || '').toLowerCase().trim().slice(0, 40), now: now};\nmsg.after = Math.floor(now / 1000 - hours * 3600);\nmsg.start_iso = new Date(msg.after * 1000).toISOString();\n// Narrow the Frigate query so a multi-day question does not hit the 1000-event cap.\nconst CAMS = ['Doorbell', 'Front_Car', 'Front_Van', 'Rear_Door', 'Rear_Shed'];\nconst LABELS = ['person', 'car', 'cat', 'bird', 'package', 'waste_bin', 'garbage_truck'];\nconst t = msg.q.target.replace(/ /g, '_');\nconst cam = CAMS.find(c => c.toLowerCase() === t || (t && c.toLowerCase().includes(t)));\nif (cam) msg.cams = [cam];\nconst lab = LABELS.find(l => t && (l === t || l === t.replace(/s$/, '')));\nif (lab) { msg.labels = [lab]; msg.q.label = lab; msg.q.target = ''; }   // already filtered by object\nelse if (hours > 48 && !cam) msg.labels = ['person', 'car', 'package'];\nmsg.door_ids = ['binary_sensor.front_door_contact', 'binary_sensor.back_door_contact',\n  'binary_sensor.patio_door_contact', 'binary_sensor.shed_door_contact',\n  'binary_sensor.parcel_delivery_box_contact', 'binary_sensor.back_window_contact',\n  'binary_sensor.office_window_contact', 'binary_sensor.sitting_room_window_contact',\n  'binary_sensor.colm_window_contact', 'binary_sensor.cian_window_contact',\n  'binary_sensor.aoife_window_contact'];\nreturn [msg, null];\n",
+  "outputs": 2,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 380,
+  "y": 120,
+  "wires": [
+   [
+    "ah-frig"
+   ],
+   [
+    "ah-resp"
+   ]
+  ]
+ },
+ {
+  "id": "ah-frig",
+  "type": "ha-api",
+  "z": "tab-ah",
+  "name": "Frigate events (via HA)",
+  "server": "ha-server",
+  "version": 1,
+  "debugenabled": false,
+  "protocol": "websocket",
+  "method": "get",
+  "path": "",
+  "data": "{\"type\":\"frigate/events/get\",\"instance_id\":\"frigate\",\"after\":after,\"limit\":1000,\"cameras\":cams,\"labels\":labels}",
+  "dataType": "jsonata",
+  "responseType": "json",
+  "outputProperties": [
+   {
+    "property": "frig",
+    "propertyType": "msg",
+    "value": "",
+    "valueType": "results"
+   }
+  ],
+  "x": 630,
+  "y": 80,
+  "wires": [
+   [
+    "ah-dblog"
+   ]
+  ]
+ },
+ {
+  "id": "ah-dblog",
+  "type": "file in",
+  "z": "tab-ah",
+  "name": "doorbell press log",
+  "filename": "/data/doorbell_webhook.log",
+  "filenameType": "str",
+  "format": "utf8",
+  "chunk": false,
+  "sendError": false,
+  "encoding": "none",
+  "allProps": false,
+  "x": 850,
+  "y": 80,
+  "wires": [
+   [
+    "ah-hist"
+   ]
+  ]
+ },
+ {
+  "id": "ah-hist",
+  "type": "ha-api",
+  "z": "tab-ah",
+  "name": "door history (HA recorder)",
+  "server": "ha-server",
+  "version": 1,
+  "debugenabled": false,
+  "protocol": "websocket",
+  "method": "get",
+  "path": "",
+  "data": "{\"type\":\"history/history_during_period\",\"start_time\":start_iso,\"entity_ids\":door_ids,\"minimal_response\":true,\"no_attributes\":true,\"significant_changes_only\":false}",
+  "dataType": "jsonata",
+  "responseType": "json",
+  "outputProperties": [
+   {
+    "property": "hist",
+    "propertyType": "msg",
+    "value": "",
+    "valueType": "results"
+   }
+  ],
+  "x": 640,
+  "y": 160,
+  "wires": [
+   [
+    "ah-sum"
+   ]
+  ]
+ },
+ {
+  "id": "ah-sum",
+  "type": "function",
+  "z": "tab-ah",
+  "name": "summarise for the assistant",
+  "func": "// Turns Frigate events, the doorbell press log and door history into a short\n// summary for the voice assistant. Times are Irish local time.\nconst q = msg.q || {what: 'both', hours: 24, target: '', now: Date.now()};\nconst after = msg.after;\nconst TZ = 'Europe/Dublin';\nconst fmt = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, day: '2-digit', month: '2-digit',\n  hour: '2-digit', minute: '2-digit', hour12: false});\nconst when = s => fmt.format(new Date(s * 1000)).replace(/\\//, '-').replace(',', '');\nconst match = s => !q.target || String(s).toLowerCase().replace(/_/g, ' ').includes(q.target.replace(/_/g, ' '));\nconst out = {from: when(after), to: when(q.now / 1000), hours: q.hours, notes: []};\n\nif (q.what !== 'doors') {\n  let ev = msg.frig;\n  if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { ev = []; } }\n  if (!Array.isArray(ev)) ev = [];\n  if (ev.length >= 1000) out.notes.push('Camera list hit its 1000-event limit; older events in the window are missing.');\n  ev = ev.filter(e => e && e.start_time >= after && !e.false_positive)\n         .filter(e => match(e.camera) || match(e.label) || match(e.sub_label || ''));\n  ev.sort((a, b) => a.start_time - b.start_time);\n  // Group repeat sightings: same camera + object + name within 2 minutes = one visit.\n  const visits = [], last = {};\n  for (const e of ev) {\n    const sub = Array.isArray(e.sub_label) ? e.sub_label[0] : e.sub_label;\n    const key = e.camera + '|' + e.label + '|' + (sub || '');\n    const end = e.end_time || e.start_time;\n    const v = last[key];\n    if (v && e.start_time - v._end <= 120) {\n      v._end = Math.max(v._end, end);\n      if ((e.data || {}).max_severity === 'alert') v.alert = true;\n      if ((e.data || {}).description && !v.description) v.description = e.data.description;\n      continue;\n    }\n    const nv = {time: when(e.start_time), camera: e.camera.replace(/_/g, ' '), what: e.label,\n                _start: e.start_time, _end: end, alert: (e.data || {}).max_severity === 'alert'};\n    if (sub) nv.name = sub;\n    const plate = (e.data || {}).recognized_license_plate; if (plate) nv.plate = plate;\n    if ((e.data || {}).description) nv.description = e.data.description;\n    visits.push(nv); last[key] = nv;\n  }\n  const counts = {};\n  for (const v of visits) { counts[v.camera] = counts[v.camera] || {}; counts[v.camera][v.what] = (counts[v.camera][v.what] || 0) + 1; }\n  // People, vehicles and anything named first; cats/birds only as counts unless asked for.\n  const important = v => (q.label ? v.what === q.label : (v.alert || v.name || ['person', 'car', 'package'].includes(v.what) || (q.target && match(v.what))));\n  const list = visits.filter(important).sort((a, b) => b._start - a._start).slice(0, 50).map(v => {\n    const r = Object.assign({}, v); r.minutes = Math.max(0, Math.round((v._end - v._start) / 60));\n    delete r._start; delete r._end; if (!r.alert) delete r.alert; return r; });\n  out.cameras = {visits_by_camera: counts, recent_visits_newest_first: list};\n  if (visits.filter(important).length > 50) out.notes.push('Only the 50 most recent camera visits are listed; counts cover the whole window.');\n\n  // Doorbell button presses from the webhook log (d/m/yyyy, hh:mm:ss Irish time).\n  const presses = [];\n  const toEpoch = (y, mo, d, h, mi, s) => {\n    const guess = Date.UTC(y, mo - 1, d, h, mi, s);\n    const p = {}; for (const x of new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hourCycle: 'h23',\n      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'})\n      .formatToParts(new Date(guess))) p[x.type] = x.value;\n    const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);\n    return (guess - (asUtc - guess)) / 1000;\n  };\n  for (const line of String(msg.payload || '').split('\\n')) {\n    const m = line.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4}), (\\d{2}):(\\d{2}):(\\d{2})\\s+\\[VISITOR push/);\n    if (!m) continue;\n    const t = toEpoch(+m[3], +m[2], +m[1], +m[4], +m[5], +m[6]);\n    if (t >= after) presses.push(t);\n  }\n  if ((!q.target && !q.label) || (q.target && match('doorbell'))) out.doorbell_presses = presses.sort((a, b) => b - a).slice(0, 30).map(when);\n}\n\nif (q.what !== 'cameras') {\n  const hist = msg.hist || {};\n  const openings = [], openNow = [];\n  for (const id of Object.keys(hist)) {\n    const name = id.replace(/^binary_sensor\\./, '').replace(/_contact$/, '').replace(/_/g, ' ');\n    if (!match(name)) continue;\n    const st = hist[id] || [];\n    let openAt = null;\n    for (let i = 0; i < st.length; i++) {\n      const s = st[i], t = s.lu || s.lc;\n      if (s.s === 'on' && openAt === null) openAt = (i === 0 && t <= after + 1) ? -1 : t;\n      else if (s.s === 'off' && openAt !== null) {\n        if (openAt !== -1) openings.push({t: openAt, door: name, open_for_secs: Math.round(t - openAt)});\n        openAt = null;\n      }\n    }\n    if (openAt !== null) openNow.push(name + (openAt === -1 ? ' (open since before ' + out.from + ')' : ' (open since ' + when(openAt) + ')'));\n  }\n  const counts = {}; for (const o of openings) counts[o.door] = (counts[o.door] || 0) + 1;\n  openings.sort((a, b) => b.t - a.t);\n  out.doors = {openings_by_door: counts, still_open: openNow,\n               recent_openings_newest_first: openings.slice(0, 60).map(o => ({time: when(o.t), door: o.door, open_for_secs: o.open_for_secs}))};\n  if (openings.length > 60) out.notes.push('Only the 60 most recent door openings are listed; counts cover the whole window.');\n}\nif (!out.notes.length) delete out.notes;\nmsg.statusCode = 200;\nmsg.headers = {'content-type': 'application/json'};\nmsg.payload = out;\ndelete msg.frig; delete msg.hist;\nreturn msg;\n",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 890,
+  "y": 160,
+  "wires": [
+   [
+    "ah-resp"
+   ]
+  ]
+ },
+ {
+  "id": "ah-resp",
+  "type": "http response",
+  "z": "tab-ah",
+  "name": "reply",
+  "statusCode": "",
+  "headers": {},
+  "x": 1090,
+  "y": 120,
+  "wires": []
+ },
+ {
+  "id": "nr-catch-tab-ah",
+  "type": "catch",
+  "z": "tab-ah",
+  "name": "catch all errors",
+  "scope": null,
+  "uncaught": false,
+  "x": 120,
+  "y": 40,
+  "wires": [
+   [
+    "nr-err-out-tab-ah"
+   ]
+  ]
+ },
+ {
+  "id": "nr-err-out-tab-ah",
+  "type": "link out",
+  "z": "tab-ah",
+  "name": "to error funnel",
+  "mode": "link",
+  "links": [
+   "nr-err-in"
+  ],
+  "x": 255,
+  "y": 40,
+  "wires": []
+ },
+ {
+  "id": "ha-server",
+  "type": "server",
+  "name": "Home Assistant",
+  "version": 5,
+  "addon": false,
+  "rejectUnauthorizedCerts": false,
+  "ha_boolean": "y|yes|true|on|home|open",
+  "connectionDelay": true,
+  "cacheJson": true,
+  "heartbeat": true,
+  "heartbeatInterval": 30,
+  "areaSelector": "friendly",
+  "deviceSelector": "friendly",
+  "entitySelector": "friendly",
+  "statusSeparator": "at: ",
+  "statusYear": "hidden",
+  "statusMonth": "short",
+  "statusDay": "numeric",
+  "statusHourCycle": "h23",
+  "statusTimeFormat": "h:m",
+  "enableGlobalContextStore": false
+ }
+]
