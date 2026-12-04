@@ -40,8 +40,8 @@
   "type": "function",
   "z": "tab-dbw",
   "name": "doorbell webhook",
-  "func": "// Reolink doorbell webhook (camera Settings > webhook -> http://10.0.0.208:1880/doorbell).\n// The camera pushes on its own, so nothing holds a connection to it for button presses.\n// The camera's PUSH switch must stay ON: with it off the camera sends no webhook\n// (measured 15-11-2026). Every call is logged; the camera sends no \"ended\" message,\n// and repeats within 15 s are logged but not pushed.\n//\n// Recipients (15-11-2026): everyone with \"Camera / Doorbell\" ON on the Household page\n// (global.person_config[<person>].camera) and a linked phone. If person_config is not\n// loaded yet, Colm's phone gets it so a press is never lost.\n// Every press: top delivery priority (priority high, ttl 0) and the ALARM stream, so it\n// rings even on silent/vibrate (Colm: \"highest priority\", alarm stream always).\n// Picture comes from Frigate via HA (no extra camera connection); tap opens the hidden\n// /smart-home/doorbell view (Advanced Camera Card, sound on, call button).\nconst ts = new Date().toLocaleString('en-IE', {timeZone: 'Europe/Dublin', hour12: false});\nlet body = msg.payload;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) {} }\nconst alarm = (body && body.alarm) || {};\nconst type = String(alarm.type || '').toUpperCase();\nconst ip = (msg.req && msg.req.ip) || '';\nconst raw = (typeof body === 'string' ? body : JSON.stringify(body || {})).slice(0, 600);\nconst line = function(tag){ return {payload: ts + '  [' + tag + '] from ' + ip + ' ' + raw + '\\n'}; };\n\nif (type !== 'VISITOR') return [null, line(type || 'no type')];\nconst now = Date.now();\nif (now - (context.get('last') || 0) < 15000) return [null, line('VISITOR repeat, no push')];\ncontext.set('last', now);\n\nconst FALLBACK = 'notify.mobile_app_np3';\nconst cfg = global.get('person_config');\nlet targets = [];\nif (cfg && typeof cfg === 'object') {\n  for (const p of Object.keys(cfg)) {\n    const c = cfg[p] || {};\n    const svc = String(c.notify_service || '');\n    if (c.camera === true && /^notify\\.mobile_app_/.test(svc)) targets.push(svc);\n  }\n} else {\n  node.warn('doorbell: person_config not loaded, pushing ' + FALLBACK + ' only');\n}\nif (!targets.length) targets = [FALLBACK];\ntargets = targets.filter((s, i) => targets.indexOf(s) === i);\n\nconst ndata = {tag: 'doorbell_press', ttl: 0, priority: 'high', channel: 'alarm_stream',\n               image: '/api/camera_proxy/camera.doorbell?t=' + now,\n               clickAction: '/smart-home/doorbell',\n               url: '/smart-home/doorbell'};\nconst pushes = targets.map(svc => ({action: svc, title: '\ud83d\udd14 Doorbell',\n                                    message: 'Someone pressed the doorbell', ndata: ndata}));\nnode.status({fill: 'green', shape: 'dot', text: 'press ' + ts + ' -> ' + targets.length});\nreturn [pushes, line('VISITOR push -> ' + targets.map(s => s.replace('notify.mobile_app_', '')).join(','))];\n",
-  "outputs": 2,
+  "func": "// Reolink doorbell webhook (camera Settings > webhook -> http://10.0.0.208:1880/doorbell).\n// The camera pushes on its own, so nothing holds a connection to it for button presses.\n// The camera's PUSH switch must stay ON: with it off the camera sends no webhook\n// (measured 15-11-2026). Every call is logged; the camera sends no \"ended\" message,\n// and repeats within 15 s are logged but not pushed.\n//\n// Recipients (15-11-2026): everyone with \"Camera / Doorbell\" ON on the Household page\n// (global.person_config[<person>].camera) and a linked phone. If person_config is not\n// loaded yet, Colm's phone gets it so a press is never lost.\n// Every press: top delivery priority (priority high, ttl 0) and the ALARM stream, so it\n// rings even on silent/vibrate (Colm: \"highest priority\", alarm stream always).\n// Picture comes from Frigate via HA (no extra camera connection); tap opens the hidden\n// /house-security/doorbell view (Advanced Camera Card, sound on, call button).\nconst ts = new Date().toLocaleString('en-IE', {timeZone: 'Europe/Dublin', hour12: false});\nlet body = msg.payload;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) {} }\nconst alarm = (body && body.alarm) || {};\nconst type = String(alarm.type || '').toUpperCase();\nconst ip = (msg.req && msg.req.ip) || '';\nconst raw = (typeof body === 'string' ? body : JSON.stringify(body || {})).slice(0, 600);\nconst line = function(tag){ return {payload: ts + '  [' + tag + '] from ' + ip + ' ' + raw + '\\n'}; };\n\nif (type !== 'VISITOR') return [null, line(type || 'no type'), null];\nconst now = Date.now();\nif (now - (context.get('last') || 0) < 15000) return [null, line('VISITOR repeat, no push'), null];\ncontext.set('last', now);\n\nconst FALLBACK = 'notify.mobile_app_np3';\nconst cfg = global.get('person_config');\nlet targets = [];\nif (cfg && typeof cfg === 'object') {\n  for (const p of Object.keys(cfg)) {\n    const c = cfg[p] || {};\n    const svc = String(c.notify_service || '');\n    if (c.camera === true && /^notify\\.mobile_app_/.test(svc)) targets.push(svc);\n  }\n} else {\n  node.warn('doorbell: person_config not loaded, pushing ' + FALLBACK + ' only');\n}\nif (!targets.length) targets = [FALLBACK];\ntargets = targets.filter((s, i) => targets.indexOf(s) === i);\n\nconst ndata = {tag: 'doorbell_press', ttl: 0, priority: 'high', channel: 'alarm_stream',\n               image: '/api/camera_proxy/camera.doorbell?t=' + now,\n               clickAction: '/house-security/doorbell',\n               url: '/house-security/doorbell'};\nconst pushes = targets.map(svc => ({action: svc, title: '\ud83d\udd14 Doorbell',\n                                    message: 'Someone pressed the doorbell', ndata: ndata}));\nnode.status({fill: 'green', shape: 'dot', text: 'press ' + ts + ' -> ' + targets.length});\n// 3rd output (03-12-2026): ask LLM Vision who is there; dbw-ai-fn updates the SAME\n// notification (tag doorbell_press, alert_once) a few seconds later. Phone only, no TTS.\nreturn [pushes, line('VISITOR push -> ' + targets.map(s => s.replace('notify.mobile_app_', '')).join(',')),\n        {targets: targets, pressed: now, ndata: ndata}];\n",
+  "outputs": 3,
   "timeout": 0,
   "noerr": 0,
   "initialize": "",
@@ -55,6 +55,9 @@
    ],
    [
     "dbw-log"
+   ],
+   [
+    "dbw-ai"
    ]
   ]
  },
@@ -126,6 +129,62 @@
   "x": 255,
   "y": 40,
   "wires": []
+ },
+ {
+  "id": "dbw-ai",
+  "type": "api-call-service",
+  "z": "tab-dbw",
+  "name": "LLM Vision: who is at the door (Sonnet 5.5)",
+  "server": "ha-server",
+  "version": 5,
+  "debugenabled": false,
+  "action": "llmvision.image_analyzer",
+  "areaId": [],
+  "deviceId": [],
+  "entityId": [],
+  "data": "{\"provider\": \"01M7SX96ZKDDA560ZR3WES8P7N\", \"model\": \"anthropic/claude-sonnet-5.5\", \"image_entity\": [\"camera.doorbell\"], \"include_filename\": false, \"max_tokens\": 500, \"target_width\": 1280, \"message\": \"This is a fisheye doorbell camera. Looking out from the camera, the front door is to the right of frame, past a black post box mounted on the yellow wall; a large delivery box sits on the ground just out of frame below the camera. Someone has just pressed this doorbell. In ONE short plain sentence (max 15 words), say who is there and what they are holding or doing, e.g. \\\"A courier holding a small parcel.\\\" Do not guess names. If nobody is visible, say \\\"Nobody visible at the door.\\\" No markdown, no quotes.\"}",
+  "dataType": "json",
+  "mergeContext": "",
+  "mustacheAltTags": false,
+  "outputProperties": [
+   {
+    "property": "ai",
+    "propertyType": "msg",
+    "value": "",
+    "valueType": "results"
+   }
+  ],
+  "queue": "none",
+  "x": 610,
+  "y": 240,
+  "wires": [
+   [
+    "dbw-ai-fn"
+   ]
+  ]
+ },
+ {
+  "id": "dbw-ai-fn",
+  "type": "function",
+  "z": "tab-dbw",
+  "name": "who's there -> same push",
+  "func": "// Doorbell press -> \"who's there\" line (03-12-2026, Colm: phone only until tested).\n// Updates the SAME notification as dbw-fn's press push (tag doorbell_press) with\n// alert_once so it does not ring a second time. Any failure = no update; the\n// original press push is untouched. The description text is never logged.\nconst ts = new Date().toLocaleString('en-IE', {timeZone: 'Europe/Dublin', hour12: false});\nconst log = function(t){ return {payload: ts + '  [VISITOR ai] ' + t + '\\n'}; };\nconst secs = ((Date.now() - (msg.pressed || Date.now())) / 1000).toFixed(1);\nlet txt = String((msg.ai && msg.ai.response_text) || '');\ntxt = txt.replace(/[*_`#]/g, '').replace(/\\s+/g, ' ').trim().replace(/^[\"'\u201c\u201d\u2018\u2019]+|[\"'\u201c\u201d\u2018\u2019]+$/g, '').trim();\nif (!txt) return [null, log('empty response after ' + secs + ' s, no update')];\nif (Date.now() - (msg.pressed || 0) > 60000) return [null, log('too late (' + secs + ' s), no update')];\nif (txt.length > 120) txt = txt.slice(0, 117).replace(/\\s+\\S*$/, '') + '\u2026';\nconst ndata = Object.assign({}, msg.ndata || {}, {alert_once: true});\nconst pushes = (msg.targets || []).map(svc => ({action: svc, title: '\ud83d\udd14 Doorbell', message: txt, ndata: ndata}));\nif (!pushes.length) return [null, log('no targets')];\nnode.status({fill: 'green', shape: 'dot', text: 'ai ' + ts + ' (' + secs + ' s)'});\nreturn [pushes, log(txt.length + ' chars after ' + secs + ' s -> ' + pushes.length)];\n",
+  "outputs": 2,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 830,
+  "y": 240,
+  "wires": [
+   [
+    "dbw-push"
+   ],
+   [
+    "dbw-log"
+   ]
+  ]
  },
  {
   "id": "ha-server",
