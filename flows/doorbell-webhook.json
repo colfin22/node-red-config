@@ -57,8 +57,25 @@
     "dbw-log"
    ],
    [
-    "dbw-ai"
+    "dbw-ai",
+    "dbw-ring"
    ]
+  ]
+ },
+ {
+  "id": "dbw-ring",
+  "type": "ha-fire-event",
+  "z": "tab-dbw",
+  "name": "HA event doorbell_ring (Security > Rings page)",
+  "server": "ha-server",
+  "version": 0,
+  "event": "doorbell_ring",
+  "data": "{\"ts\": $floor(($exists(pressed) ? pressed : msg.pressed) / 1000)}",
+  "dataType": "jsonata",
+  "x": 640,
+  "y": 300,
+  "wires": [
+   []
   ]
  },
  {
