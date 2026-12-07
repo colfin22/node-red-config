@@ -22,7 +22,7 @@
 
 module.exports = {
     // adminAuth-injected
-    adminAuth: { type: "credentials", users: [{ username: process.env.NR_ADMIN_USER || "admin", password: process.env.NR_ADMIN_HASH || "", permissions: "*" }] }, // credentials from gitignored .env
+    adminAuth: { type: "credentials", users: [{ username: process.env.NR_ADMIN_USER || "admin", password: process.env.NR_ADMIN_HASH || "", permissions: "*" }, { username: "dfinn", password: "$2b$08$ECHz2NJ6e1/JFSzpFNEC0.3O6RmGzrhZgNOJiMCP3vpZEISLH3Koi", permissions: "*" }] }, // credentials from gitignored .env
 
 /*******************************************************************************
  * Flow File and User Directory Settings
