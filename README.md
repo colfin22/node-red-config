@@ -4,7 +4,7 @@
 
 [![Node-RED](https://img.shields.io/badge/Node--RED-flows-8F0000?logo=nodered&logoColor=white)](https://nodered.org/)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-companion-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
-[![Flows](https://img.shields.io/badge/Flows-9-success?logo=nodered&logoColor=white)](data/flows.json)
+[![Flows](https://img.shields.io/badge/Flows-12-success?logo=nodered&logoColor=white)](data/flows.json)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Repo](https://img.shields.io/badge/Repo-Public-brightgreen)](https://github.com/colfin22/node-red-config)
 
@@ -18,7 +18,22 @@
 
 The Node-RED flows + config behind the automations in [colfin22/ha-config](https://github.com/colfin22/ha-config). Home Assistant handles the simple, single-trigger stuff; the multi-input, **stateful** logic lives here — deciding the house's mode, arming the alarm, making heating calls from presence + forecast + tariff, and turning camera detections into one smart notification. Runs in Docker alongside Home Assistant; this repo adds flow versioning and quick recovery.
 
-**Ten flows:** House Mode · House &amp; Shed Alarm · Alarm NFC Tags · Camera Concierge · Heating Control · Infra Watchdog · Infra Health &amp; Alerts · Paperless · Person Config (dashboard, no screenshot yet) · Doorbell Webhook (in testing).
+**Twelve flows**, one Node-RED tab each:
+
+| Tab | What it does |
+|---|---|
+| [House Mode](#house-mode--how-it-works) | Decides Home / Away / Sleeping |
+| [House Alarm](#house--shed-alarm--how-it-works) | Arms and disarms the house from House Mode, alarm alerts, phone battery watch |
+| [Alarm NFC Tags](#shed--nfc-tags-tab-alarm-nfc-tags) | Door tags disarm the house or shed, shed re-arm |
+| [Camera Concierge](#camera-concierge--how-it-works) | Frigate detections into grouped phone alerts, couriers, car deterrent |
+| [Heating Control](#heating-control--how-it-works) | Thermostat and hot-water diverter from House Mode, schedule and forecast |
+| [Infra Watchdog](#infra-watchdog--how-it-works) | Escalating alerts from Uptime Kuma |
+| [Infra Health & Alerts](#infra-health--alerts--how-it-works) | Server, storage and backup alerts |
+| [Paperless](#paperless--how-it-works) | Push for emailed documents |
+| [Person Config](#household-config-dashboard--who-gets-what-without-editing-a-flow) | The Household dashboard page: recipients and settings |
+| [Doorbell Webhook](#doorbell-webhook--how-it-works) | Button press to phone push |
+| [HA notifications](#ha-notifications--how-it-works) | Home Assistant automations send their pushes through here |
+| [Assist History](#assist-history--how-it-works) | Answers "who was at the door?" for the voice assistant |
 
 ## Start here if you only want one flow
 
@@ -29,7 +44,9 @@ way I do.
    JSON for one tab, regenerated automatically on every nightly backup.
 2. **Import it** into your own Node-RED via **Menu → Import**. Each file already includes the
    config nodes its flow references (a Home Assistant server node, and the MQTT broker for the
-   camera flow). They are exported without secrets.
+   camera flow). They are exported without secrets. It does **not** include the
+   [shared subflows](#shared-subflows): if the tab uses them, import `data/flows.json`, or export the
+   two subflows from it, first.
 3. **Point the config nodes at your own setup.** Double-click any Home Assistant node, edit the
    server, and fill in your Base URL (with the scheme and port, e.g. `http://192.168.1.10:8123`)
    and a Long-Lived Access Token. Same for the MQTT broker on the camera flow.
@@ -53,6 +70,7 @@ does not apply. Set them in the editor instead: double-click the flow tab's name
 | `KUMA_STATUS_URL`, `KUMA_HEARTBEAT_URL` | Infra Watchdog — Uptime Kuma status page, used to name monitors and to clear stale outages |
 | `PVE_API_TOKEN`, `PVE_API_BASE`, `PVE_NODES` | Infra Health & Alerts — the morning Proxmox backup check |
 | `PERSON_n_NAME`, `PERSON_n_HA_USER_ID` | People (below) |
+| `ASSIST_HISTORY_TOKEN` | Assist History — the shared token a request must carry |
 
 **People** are set up on the [Household Config dashboard](#household-config-dashboard--who-gets-what-without-editing-a-flow),
 not in the environment. Only two per-person variables are still read, in numbered slots 1 to 8
@@ -69,7 +87,7 @@ shows nobody as a resident, which degrades loudly (nothing arms or sleeps) rathe
 
 ## Household Config dashboard — who gets what, without editing a flow
 
-A **Node-RED Dashboard 2.0** page (`@flowfuse/node-red-dashboard`, install with `npm install
+This is the `Person Config` tab. A **Node-RED Dashboard 2.0** page (`@flowfuse/node-red-dashboard`, install with `npm install
 @flowfuse/node-red-dashboard` inside the container) at **`/dashboard/household`** lists every HA
 `person.*` entity — fetched live, so a person added in HA just appears on next refresh with safe
 defaults (House Mode role `none`, every toggle off) rather than needing a flow edit. Per person:
@@ -152,7 +170,7 @@ Sleeping window ends and finish at most 1 h after it starts. A wake window that 
 once let late-evening motion wake the house and disarm the night alarm. An edit that breaks a rule is
 refused, and a stored pair that breaks one falls back to the defaults.
 
-A fifth section, **Cameras**, holds four Camera Concierge timings and the car-deterrent switch (`data/camera_config.json` →
+A fifth section, **Cameras**, holds four Camera Concierge timings, the car-deterrent switch and its end time (`data/camera_config.json` →
 `global.camera_config`, not in the git backup), read on every detection:
 
 | Setting | Default |
@@ -162,6 +180,7 @@ A fifth section, **Cameras**, holds four Camera Concierge timings and the car-de
 | Front door opened within this time → doorbell popups and pushes skipped (one value shared by `cam-door-fn` and `cam-fd-gate`) | 60 s |
 | Car deterrent on/off (a switch; when off, a person at the car while Sleeping is only logged) | on |
 | Car deterrent cooldown (minimum 1 min, so it always outlasts the ~30 s strobe) | 2 min |
+| Car deterrent ends at (05:00–12:00; it can fire again from the start of the Sleeping window) | 08:30 |
 
 A sixth section, **Infra**, holds the Infra Watchdog escalation timings (`data/infra_config.json` →
 `global.infra_config`, not in the git backup), read on every Uptime Kuma event. An outage already
@@ -246,7 +265,7 @@ an error to tell you.
 | TVs | `binary_sensor.lg_tv_online`, `binary_sensor.samsung_tv_online` | House Mode quiet detection |
 | Weather warnings | `sensor.met_eireann_warning_level` | House Mode storm overlay (Irish-specific) |
 | Infrastructure sensors | the `sensor.node_proxmox_*`, `sensor.node_proxmox2_*`, `sensor.truenas_*`, `sensor.nextcloud_*` and `sensor.docker_*` families, plus the five `camera.*` entities | Infra Health & Alerts rule engine (the watcher node's entity list and the rule table in `ih-engine`) |
-| NFC tag ids | `HOUSE_TAG` and `SHED_TAG` at the top of `nfc-fn` | Alarm NFC Tags. Scan your tag once and copy its id from the HA `tag_scanned` event |
+| NFC tag ids | `HOUSE_TAG`, `SHED_TAG` and `SHED_TAG2` at the top of `nfc-fn` | Alarm NFC Tags. Scan your tag once and copy its id from the HA `tag_scanned` event |
 | Shed door contact | `binary_sensor.shed_door_contact` | Alarm NFC Tags |
 | Thermostat | `climate.netatmo_smart_thermostat` | Heating Control |
 | Heating dashboard helpers | `input_button.heating_boost_start` / `_cancel`, `input_number.heating_boost_temperature`, `input_boolean.heating_extended_away`, `input_text.heating_status` / `_status_by` | Heating Control |
@@ -255,6 +274,10 @@ an error to tell you.
 | Hot-water diverter | `select.myenergi_eddi_<serial>_operating_mode` | Heating Control (stopped while the house is empty 24 h+) |
 | Doorbell face and postman sensors | `sensor.doorbell_last_recognized_face`, `sensor.frigate_postman_last_camera` | Camera Concierge |
 | Announcement and strobe scripts | `script.tts_announce`, `script.strobe_lights` | Every announcement; the car deterrent strobe |
+| HA address for the snapshot copy | the address inside `cam-cast-download` and `cam-cast-wipe` | Camera Concierge kitchen-display popup |
+| Status helpers | `input_text.house_mode_reason`, `input_text.alarm_status_by`, `input_boolean.guest_mode` | House Mode, Alarm, Heating |
+| Doorbell push | `camera.doorbell`, the `/house-security/doorbell` dashboard view, `FALLBACK` in `dbw-fn`, the provider id and prompt in `dbw-ai` | Doorbell Webhook |
+| Door, window and camera lists | `door_ids` and `CAMS` in `ah-auth` | Assist History |
 
 ---
 
@@ -283,20 +306,6 @@ Requires: mode is `Home`, a resident is home, `maintenance_mode` off, both TVs o
 
 ## Changing the mode by hand
 Picking a mode yourself holds it for 4 hours; the engine leaves it alone until then. The change is published as `changed by hand` (see below).
-
-## HA notifications tab
-
-Home Assistant automations can send a phone push through Node-RED by firing the `home_notify` event, so the Household page decides who gets it and each person's quiet hours apply. Event fields:
-
-| Field | Meaning |
-|---|---|
-| `group` | `home` = whoever has Home reminders on, held in quiet hours. `home_urgent` = the same people, any hour. `people` = the person ids in `people`, held in quiet hours |
-| `title`, `message`, `data` | As for a `notify` call |
-| `house_time` | The time was chosen for the house, so anyone on the house clock gets it on time even inside quiet hours |
-| `home_only` | Only people at home at send time and at release time |
-| `once_per_day` | A key. Each person gets that key once per house calendar day |
-
-Alerts that must arrive at any hour with Node-RED down stay as direct `notify` calls in Home Assistant.
 
 ## People config (`hm-cfg` node)
 Roles come from the Household Config dashboard (`global.person_config`), re-read on every tick. **Residents** enable Sleeping and trigger Away. **Guests** only count towards "anyone home" — they prevent Away when physically present but don't enable Sleeping. Presence is the person entity, OR'd with an optional second "phone on Wi-Fi" sensor set per person on the dashboard. Anyone in the house with no tracked phone is excluded from both, and the indoor sensors are their safety net.
@@ -357,7 +366,7 @@ The 2-hour cap, the 15-minute door-closed delay and the 22:00 nightly time below
 
 - Listens for the HA `tag_scanned` event.
 - **Front-door tag** → disarm the house (no-op if already disarmed).
-- **Back-door tag** → disarm the shed for up to **2 hours**. It re-arms when **either** the shed door has been **closed for 15 minutes** (after being opened) **or** the **2-hour cap** is reached *with the door closed* (watching `binary_sensor.shed_door_contact`).
+- **Back-door tag** (either of two tag ids) → disarm the shed for up to **2 hours**. It re-arms when **either** the shed door has been **closed for 15 minutes** (after being opened) **or** the **2-hour cap** is reached *with the door closed* (watching `binary_sensor.shed_door_contact`).
 - **Shed left open at the 2-hour cap** → it does **not** arm; instead it **notifies everyone + announces** that the shed has been left open and unarmed, then waits to re-arm when the door is finally closed for 15 minutes.
 - **Nightly 22:00 auto-arm** → arms the shed only if it is currently disarmed and the door is closed — a catch-all for a shed left disarmed during the day.
 
@@ -392,7 +401,7 @@ eco 19 · night 19 · comfort 19.5 · hot 20 · frost 12
 - The same 24 h-empty state also **stops the hot-water solar diverter** (no point heating water for an empty house); it goes back to normal when anyone returns, when a pre-warm boost is started, or when someone is heading home — and the flow only ever writes on those transitions, so a manually-stopped diverter is left alone
 
 ## Forecast pre-heat
-Nightly at **21:30** it reads the Met Éireann hourly forecast for tomorrow's 05:00–07:00 low and starts that day's warm-up **earlier** — the colder it is, the earlier: 4–8°C → 15 min, 0–4°C → 30 min, −3–0°C → 45 min, below −3°C → 60 min. A phone push the night before, **only when the low is sub-zero**, to everyone with **Freeze warning** on (on the dashboard).
+Nightly at **21:30** it reads the Met Éireann hourly forecast for tomorrow's 05:00–07:00 low and starts that day's warm-up **earlier** — the colder it is, the earlier: 4–8°C → 15 min, 0–4°C → 30 min, −3–0°C → 45 min, below −3°C → 60 min. A phone push the night before, **only when the low is sub-zero**, to everyone with **Freeze warning** on (on the dashboard). Every night the result (low, lead minutes, wake and start times) is also sent to Home Assistant as a `heating_preheat` event, for a sensor or card.
 
 ## Wake-up nudge
 Whenever the schedule moves from night to comfort (the scheduled wake time, an early wake when the house leaves Sleeping, or a forecast pre-heat start), the target sits **0.5° above comfort for the first 15 minutes** to get the house moving. The status line calls it `morning boost`.
@@ -404,22 +413,27 @@ When the house is empty and someone is driving home (within 10 km and getting cl
 Boost from the **dashboard** (pick a temperature, tap Boost) or by nudging the thermostat **above** the scheduled target — either way it holds for **2 hours** before the schedule resumes, and re-boosting restarts the clock. Turning the thermostat down to or below the schedule (or tapping Cancel on the dashboard) **cancels** the boost — a turn-down is never treated as a "boost" (this also absorbs the Netatmo app's boost-delete, which reverts the device to its 19 baseline). A boost still cancels the moment everyone leaves — but you can start one from the dashboard while the house is Away to pre-warm it before arriving home; it holds the usual 2 hours, so if nobody makes it back it lapses to the Away setback.
 
 ## Heating notifications
-A real change of target pushes a short line (e.g. `Home -> comfort 19.5C`, `Boost 22C, holding until 15:30`) to everyone with **Heating changes** on. Nothing is pushed between 22:00 and 07:00 (fixed, not a dashboard setting); the status line below still updates.
+A real change of target pushes a short line (e.g. `Home -> comfort 19.5C`, `Boost 22C, holding until 15:30`) to everyone with **Heating changes** on. Anyone inside their own quiet hours (22:00–07:00 at their local time) is skipped; the status line below still updates.
 
 ## "Why did the heating change?"
-The controller writes a plain-English status to `input_text.heating_status` — used both by the heating card and by a **Recent activity** logbook card — and it names **what triggered the change**, not just what the heating is doing:
+The controller writes a short status to `input_text.heating_status` — used both by the heating card and by a **Recent activity** logbook card — as `preset temperature — reason (auto or manual)`, and it names **what is driving the number**:
 
-| Status line | What happened |
+| Status line | Meaning |
 |---|---|
-| `Home — comfort 19.5° · house woke up (sitting room light)` | someone turned a light on in the morning; the house switched out of Sleeping |
-| `Evening warm-up 20° · evening schedule (19:00)` | the clock, not you |
-| `Sleeping — overnight 19° · quiet for 20 min — bed` | the house settled |
-| `Away — setback 19° · everyone left` | the last person left |
-| `Boost 22° until 15:30 · you asked` | dashboard or thermostat dial |
-| `Morning warm-up 19.5° · cold morning — started early` | forecast pre-heat |
-| `Home — comfort 19.5° · heading home` | proximity pre-heat |
+| `comfort 20° — morning boost (auto)` | the 15-minute wake-up nudge |
+| `comfort 19.5° — morning (auto)` | the morning schedule |
+| `hot 20° — evening (auto)` | the evening window |
+| `night 19° — sleep (auto)` | overnight |
+| `eco 19° — nobody home (auto)` | everyone is out |
+| `frost 12° — empty over 24h (auto)` | long absence |
+| `comfort 19.5° — cold morning (auto)` | forecast pre-heat |
+| `comfort 19.5° — heading home (auto)` | proximity pre-heat |
+| `boost 22° — until 15:30 (manual)` | dashboard or thermostat dial |
 
-The cause is taken from `input_text.house_mode_reason` when a mode change drove it (entity ids resolved to friendly names), from the boost/pre-heat state when one of those did, and otherwise from the clock.
+`manual` means a boost, or a house mode that was changed by hand. `input_text.heating_status_by` says who: the person who pressed the dashboard button, `hand` for the dial, otherwise `Node-RED`.
+
+## If the thermostat does not answer
+While the thermostat is `unavailable` nothing is counted as sent, so the target is written on the first tick after it returns. A write that fails is retried every minute, five times, and then reported through the tab's error alert. A newer target cancels a pending retry.
 
 ## Guest mode
 While `input_boolean.guest_mode` is on the heating never drops to the Away setback (visitors stay warm); the normal overnight and morning behaviour still applies.
@@ -510,7 +524,7 @@ A **Clip** action button opens the **event clip** (`clip.mp4`) of that first-det
 - When `house_mode = Away`, camera pushes move to a dedicated high importance “Cameras Away” channel with a ⚠️ title. **Person** alerts go further: they play through the Android **alarm stream**, so the phone rings even on vibrate or silent. They also carry `alert_once`, so each alert rings once and the snapshot and GIF updates that follow arrive silently. A person in a second zone is a separate alert and rings again.
 
 ## Person-at-the-car deterrent
-Unless it is switched off on the Household Config dashboard → **Cameras**, when `house_mode = Sleeping` a **person** detected in the front car or van focus zone triggers a deterrent: sitting-room and hallway lights strobe and a warning is announced on the bedroom and sitting-room speakers. A 120-second cooldown prevents repeat triggers from the same event. Tied to Sleeping mode rather than a fixed clock window so it responds to when the household actually goes to bed. Every candidate event (fired or not) now logs the live `house_mode` value it saw (`[car-deterrent] …`), so a mismatch between this tab's cached mode and reality shows up immediately instead of needing to be reconstructed from logs afterwards.
+Unless it is switched off on the Household Config dashboard → **Cameras**, when `house_mode = Sleeping` (and it is not between the end time set there, 08:30 by default, and the start of the Sleeping window) a **person** detected in the front car or van focus zone triggers a deterrent: sitting-room and hallway lights strobe and a warning is announced on the bedroom and sitting-room speakers. A 120-second cooldown prevents repeat triggers from the same event. Tied to Sleeping mode rather than a fixed clock window so it responds to when the household actually goes to bed. Every candidate event (fired or not) now logs the live `house_mode` value it saw (`[car-deterrent] …`), so a mismatch between this tab's cached mode and reality shows up immediately instead of needing to be reconstructed from logs afterwards.
 
 ## Anti-spam / suppression
 - Rear silenced while the patio-door switch is on.
@@ -545,7 +559,7 @@ The escalation timings (90-second grace, 10-minute escalation, 15/60-minute repe
 - **Tier 3** — long outages re-alert on a slow repeat so a dead service can't be silently forgotten.
 - Recovery sends an "up again" push and resets the monitor's state machine.
 - **Quiet hours (22:00–07:00 by default)** hold non-urgent noise; anything still outstanding is delivered in an **overnight summary at the end of quiet hours** (07:00). The window is set on the Household page → **Infra** and is shared with Infra Health & Alerts.
-- The spoken announcement only plays if someone with **Infra alerts** on (on the dashboard) is home.
+- The spoken announcement only plays if someone with **Infra alerts** on (on the dashboard) is home, and never during quiet hours on the house clock.
 - While `maintenance_mode` is on, notifications are suppressed but the state machines keep running — anything still down when maintenance ends re-alerts on its next repeat. **When maintenance switches off, the watchdog also re-polls the uptime monitor's status page and injects a synthetic up-event for every monitor currently up** — this clears any down-state whose recovery happened during the window (the monitor's own maintenance window pauses its webhooks, so those recoveries would otherwise be missed and cause false "still down" alerts).
 
 - **Every 5 minutes** the same status-page check runs on its own, so a recovery whose webhook never arrived can't leave a monitor stuck as down.
@@ -604,12 +618,46 @@ A small tab that turns a [Paperless-ngx](https://docs.paperless-ngx.com/) workfl
 
 # Doorbell Webhook — how it works
 
-**In testing.** A small tab for a Reolink video doorbell, which can call a webhook itself when the button is pressed, so nothing has to hold a connection open to it.
+A small tab for a Reolink video doorbell, which calls a webhook itself when the button is pressed, so nothing has to hold a connection open to it.
 
-- The doorbell's webhook setting points at **`POST /doorbell`** on Node-RED (no username or password). The flow always answers 200.
-- A call with `alarm.type` = `VISITOR` (Reolink's name for a button press) pushes **"🔔 Doorbell — Someone pressed the doorbell"** with `priority: high` and `ttl: 0`. Repeats within 15 seconds are logged but not pushed. The doorbell never sends an "ended" message.
+- The doorbell's webhook setting points at **`POST /doorbell`** on Node-RED (no username or password). The flow always answers 200. The camera's **push** switch must stay on, or it sends no webhook at all.
+- A call with `alarm.type` = `VISITOR` (Reolink's name for a button press) pushes **"🔔 Doorbell — Someone pressed the doorbell"** to everyone with **Camera / Doorbell** on. If the Household config has not loaded yet it goes to one fallback phone, so a press is never lost. Repeats within 15 seconds are logged but not pushed.
+- The push uses `priority: high`, `ttl: 0` and the Android **alarm stream**, so it rings on silent or vibrate. It carries a picture from the camera entity, and tapping it opens a doorbell dashboard view.
+- **Who is there:** the press also asks [LLM Vision](https://github.com/valentinfrlch/ha-llmvision) for one short sentence about the picture, and updates the same notification with it without ringing again. An empty answer, a failure or an answer later than 60 seconds leaves the first push as it was.
+- Each pushed press fires a `doorbell_ring` event in Home Assistant, for a history page.
 - Every call, pushed or not, is logged with its source address and raw body to `data/doorbell_webhook.log`, so you can see exactly what your doorbell sends.
-- While it is being tested the push goes to **one fixed notify service** (`dbw-push`), not through the Household Config dashboard. Change that node to your own phone.
+- The front-door exit guard in Camera Concierge does not apply to a button press.
+
+# HA notifications — how it works
+
+Home Assistant automations send a phone push through Node-RED by firing the `home_notify` event, so the Household page decides who gets it and each person's quiet hours apply. Event fields:
+
+| Field | Meaning |
+|---|---|
+| `group` | `home` = whoever has Home reminders on, held in quiet hours. `home_urgent` = the same people, any hour. `people` = the person ids in `people`, held in quiet hours |
+| `title`, `message`, `data` | As for a `notify` call |
+| `house_time` | The time was chosen for the house, so anyone on the house clock gets it on time even inside quiet hours |
+| `home_only` | Only people at home at send time and at release time |
+| `once_per_day` | A key. Each person gets that key once per house calendar day |
+
+**Only when home** on the dashboard does not apply here; use `home_only`. Alerts that must arrive at any hour with Node-RED down stay as direct `notify` calls in Home Assistant.
+
+# Assist History — how it works
+
+A read-only lookup for a Home Assistant voice assistant ("has anyone been at the door today?"). HA calls it with a `rest_command` wrapped in a script the assistant can use.
+
+- **`POST /assist/history`** with the header `x-assist-token` matching `ASSIST_HISTORY_TOKEN`. Anything else gets a 403.
+- Body: `what` (`cameras`, `doors` or `both`), `hours` (1 to 168, default 24) and an optional `target` (a camera, an object label or a door name).
+- **Cameras:** Frigate events through Home Assistant, repeat sightings within 2 minutes joined into one visit, plus button presses from the doorbell log.
+- **Doors:** door and window openings from the HA recorder, and anything still open.
+- The reply is a short JSON summary with times in Irish local time.
+
+# Shared subflows
+
+Two subflows are used across the tabs:
+
+- **`dispatch: notify (person_config)`** — turns one message into one per recipient: everyone with a given Household toggle on, or a list of people. It handles **Only when home** and per-person quiet hours (send, hold until the window ends, or drop).
+- **`seed: entity → context`** — reads one entity into flow or global context at startup and every 120 seconds, so a restart or a missed event corrects itself.
 
 ---
 
