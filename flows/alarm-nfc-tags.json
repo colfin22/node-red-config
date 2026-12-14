@@ -397,6 +397,179 @@
   ]
  },
  {
+  "id": "sf-dispatch-notify",
+  "type": "subflow",
+  "name": "dispatch: notify (person_config)",
+  "info": "Filters global.person_config for entries where env.flagName is truthy and notify_service is set, and emits one message per target with `action` set to that target's notify service (all other msg fields passed through unchanged). Replaces the identical hand-copied dispatch functions that used to live in each tab -- fixes the 24-08-2026 bug where the flat-array return (outputs:1) silently dropped every recipient after the first.",
+  "category": "",
+  "in": [
+   {
+    "x": 60,
+    "y": 60,
+    "wires": [
+     {
+      "id": "sf-dispatch-get"
+     }
+    ]
+   }
+  ],
+  "out": [
+   {
+    "x": 300,
+    "y": 60,
+    "wires": [
+     {
+      "id": "sf-dispatch-fn",
+      "port": 0
+     }
+    ]
+   }
+  ],
+  "env": [
+   {
+    "name": "flagName",
+    "type": "str",
+    "value": "",
+    "ui": {
+     "type": "input",
+     "opts": {
+      "types": [
+       "str"
+      ]
+     }
+    }
+   },
+   {
+    "name": "quietMode",
+    "type": "str",
+    "value": "",
+    "ui": {
+     "type": "input",
+     "opts": {
+      "types": [
+       "str"
+      ]
+     }
+    }
+   },
+   {
+    "name": "quietSource",
+    "type": "str",
+    "value": "",
+    "ui": {
+     "type": "input",
+     "opts": {
+      "types": [
+       "str"
+      ]
+     }
+    }
+   },
+   {
+    "name": "ignoreOnlyWhenHome",
+    "type": "str",
+    "value": "",
+    "ui": {
+     "type": "input",
+     "opts": {
+      "types": [
+       "str"
+      ]
+     }
+    }
+   }
+  ],
+  "meta": {},
+  "color": "#DDAA99"
+ },
+ {
+  "id": "sf-dispatch-get",
+  "type": "ha-get-entities",
+  "z": "sf-dispatch-notify",
+  "name": "presence states",
+  "server": "ha-server",
+  "version": 3,
+  "rules": [],
+  "outputType": "array",
+  "outputEmptyResults": true,
+  "outputLocationType": "msg",
+  "outputLocation": "pcEntities",
+  "outputResultsCount": 1,
+  "output_type": "array",
+  "output_empty_results": true,
+  "output_location_type": "msg",
+  "output_location": "pcEntities",
+  "output_results_count": 1,
+  "x": 180,
+  "y": 120,
+  "wires": [
+   [
+    "sf-dispatch-fn"
+   ]
+  ]
+ },
+ {
+  "id": "sf-dispatch-fn",
+  "type": "function",
+  "z": "sf-dispatch-notify",
+  "name": "dispatch",
+  "func": "const PC = global.get('person_config') || {};\nconst flagName = env.get('flagName');\n// quietMode: '' = any hour, 'hold' = wait until this person's quiet hours end, 'drop' = skip while quiet.\nconst quietMode = env.get('quietMode') || '';\nconst quietSource = env.get('quietSource') || '';\nconst TICK = msg.topic === '__sf_quiet_tick';\n// No flagName = recipients come from msg.people (person ids), not a Household page toggle.\nconst listMode = !flagName;\nconst ignoreOWH = env.get('ignoreOnlyWhenHome') === 'yes';\nif (TICK && !quietMode) return null;\n// Presence for people with \"Only when home\" on. Same rule as the alarm notify\n// engine (na-fn homeP): person entity is home OR their phone ping is on.\nconst ents = Array.isArray(msg.pcEntities) ? msg.pcEntities : [];\ndelete msg.pcEntities;\nconst S = function(id){ const e = ents.find(function(x){ return x.entity_id === id; }); return e && e.state; };\nconst isHome = function(pid, c){ return S(pid) === 'home' || (!!c.ping && S(c.ping) === 'on'); };\n\n// Quiet hours are one window per source, applied at each person's local time.\nconst HOME_TZ = 'Europe/Dublin';\nfunction quietWindow() {\n  const okT = function(s){ return typeof s === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(s); };\n  let a, b;\n  if (quietSource === 'infra') { const c = global.get('infra_config') || {}; a = c.quiet_start; b = c.quiet_end; }\n  else if (quietSource === 'battery') { const c = global.get('security_config') || {}; a = c.battery_quiet_start; b = c.battery_quiet_end; }\n  a = okT(a) ? a : '22:00'; b = okT(b) ? b : '07:00';\n  if (a === b) { a = '22:00'; b = '07:00'; }\n  const m = function(s){ return Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)); };\n  return [m(a), m(b)];\n}\nfunction zoneOf(c) {\n  const z = c && c.time_zone;\n  if (z) { try { new Intl.DateTimeFormat('en-GB', { timeZone: z }); return z; } catch (e) {} }\n  return HOME_TZ;\n}\nfunction localParts(zone, ts) {\n  const p = {};\n  new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).forEach(function(x){ p[x.type] = x.value; });\n  return p;\n}\nfunction inQuiet(zone) {\n  const w = quietWindow(), p = localParts(zone, Date.now()), n = Number(p.hour) * 60 + Number(p.minute);\n  return w[0] < w[1] ? (n >= w[0] && n < w[1]) : (n >= w[0] || n < w[1]);\n}\nfunction hhmm(zone, ts) { const p = localParts(zone, ts); return p.hour + ':' + p.minute; }\nfunction logLine(c, what, zone, m) {\n  const d = new Date().toLocaleString('en-IE', { timeZone: HOME_TZ, hour12: false });\n  return { payload: d + '  [' + what + '] ' + flagName + ' ' + (c.name || '?') + ' (' + zone + ') ' + (m.title || m.notify_title || m.message || '') + '\\n' };\n}\n\nif (TICK) {\n  // Wait for the page config and HA states after a restart, never judge the queue without them.\n  if (!global.get('person_config') || !ents.length) return null;\n  const held = context.get('held', 'file') || [];\n  if (!held.length) return null;\n  const keep = [], out = [], logs = [];\n  held.forEach(function(e){\n    const c = PC[e.pid], zone = zoneOf(c);\n    if (c && inQuiet(zone)) { keep.push(e); return; }\n    if (!c || (!listMode && !c[flagName]) || !c.notify_service || (!ignoreOWH && c.only_when_home && !isHome(e.pid, c)) || (e.m.home_only && !isHome(e.pid, c))) {\n      logs.push(logLine(c || { name: e.pid }, 'held-dropped', zone, e.m));\n      return;\n    }\n    const m = Object.assign({}, e.m, { action: c.notify_service });\n    const when = ' (triggered ' + hhmm(zone, e.firedAt) + ')';\n    if (m.title) m.title += when;\n    if (m.notify_title) m.notify_title += when;\n    if (!m.title && !m.notify_title) m.message += when;\n    out.push(m);\n    logs.push(logLine(c, 'flushed', zone, m));\n  });\n  context.set('held', keep, 'file');\n  return [out.length ? out : null, logs.length ? logs : null];\n}\n\nconst skipped = [];\nconst onceKey = msg.once_per_day || '';\nconst today = new Intl.DateTimeFormat('en-CA', { timeZone: HOME_TZ }).format(new Date());\nconst once = onceKey ? (context.get('once', 'file') || {}) : {};\nconst list = listMode ? (Array.isArray(msg.people) ? msg.people : []) : Object.keys(PC);\nconst targets = list.filter(function(pid){\n  var c = PC[pid];\n  if (!(c && c.notify_service)) return false;\n  if (!listMode && !c[flagName]) return false;\n  if (!ignoreOWH && c.only_when_home && !isHome(pid, c)) { skipped.push(c.name || pid); return false; }\n  if (msg.home_only && !isHome(pid, c)) return false;\n  if (onceKey && once[onceKey] && once[onceKey][pid] === today) return false;\n  return true;\n});\nif (skipped.length) node.warn('[dispatch ' + flagName + '] only when home, not home: ' + skipped.join(', '));\nif (!targets.length) return null;\nif (!quietMode) return [targets.map(function(pid){ return Object.assign({}, msg, { action: PC[pid].notify_service }); }), null];\n\nconst out = [], logs = [];\ntargets.forEach(function(pid){\n  const c = PC[pid], zone = zoneOf(c);\n  // house_time: the time was chosen for the house, so anyone on the Irish clock gets it on time.\n  const onHouseClock = msg.house_time && hhmm(zone, Date.now()) === hhmm(HOME_TZ, Date.now());\n  if (onceKey && quietMode === 'hold') { once[onceKey] = once[onceKey] || {}; once[onceKey][pid] = today; context.set('once', once, 'file'); }\n  if (onHouseClock || !inQuiet(zone)) {\n    out.push(Object.assign({}, msg, { action: c.notify_service }));\n    logs.push(logLine(c, 'sent', zone, msg));\n  } else if (quietMode === 'hold') {\n    const m = { title: msg.title, message: msg.message, ndata: msg.ndata, notify_title: msg.notify_title, notify_message: msg.notify_message, home_only: msg.home_only };\n    const tag = m.ndata && m.ndata.tag;\n    // The same tag replaces itself on the phone anyway, so only the newest is kept.\n    const held = (context.get('held', 'file') || []).filter(function(e){ return !(tag && e.pid === pid && e.m.ndata && e.m.ndata.tag === tag); });\n    held.push({ pid: pid, firedAt: Date.now(), m: m });\n    context.set('held', held, 'file');\n    logs.push(logLine(c, 'held', zone, msg));\n  } else {\n    logs.push(logLine(c, 'quiet-dropped', zone, msg));\n  }\n});\nreturn [out.length ? out : null, logs.length ? logs : null];\n",
+  "outputs": 2,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 180,
+  "y": 60,
+  "wires": [
+   [],
+   [
+    "sf-dispatch-log"
+   ]
+  ]
+ },
+ {
+  "id": "sf-dispatch-tick",
+  "type": "inject",
+  "z": "sf-dispatch-notify",
+  "name": "quiet hours tick 60s",
+  "props": [
+   {
+    "p": "topic",
+    "vt": "str"
+   }
+  ],
+  "repeat": "60",
+  "crontab": "",
+  "once": false,
+  "onceDelay": 0.1,
+  "topic": "__sf_quiet_tick",
+  "x": 180,
+  "y": 180,
+  "wires": [
+   [
+    "sf-dispatch-get"
+   ]
+  ]
+ },
+ {
+  "id": "sf-dispatch-log",
+  "type": "file",
+  "z": "sf-dispatch-notify",
+  "name": "quiet hours send log",
+  "filename": "/data/quiet_send.log",
+  "filenameType": "str",
+  "appendNewline": false,
+  "createDir": false,
+  "overwriteFile": "false",
+  "encoding": "none",
+  "x": 420,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ },
+ {
   "id": "ha-server",
   "type": "server",
   "name": "Home Assistant",

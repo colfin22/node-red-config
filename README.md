@@ -44,9 +44,9 @@ way I do.
    JSON for one tab, regenerated automatically on every nightly backup.
 2. **Import it** into your own Node-RED via **Menu → Import**. Each file already includes the
    config nodes its flow references (a Home Assistant server node, and the MQTT broker for the
-   camera flow). They are exported without secrets. It does **not** include the
-   [shared subflows](#shared-subflows): if the tab uses them, import `data/flows.json`, or export the
-   two subflows from it, first.
+   camera flow). They are exported without secrets, along with any
+   [shared subflows](#shared-subflows) the tab uses. When you import a second tab, Node-RED will say
+   those already exist: keep the one you have.
 3. **Point the config nodes at your own setup.** Double-click any Home Assistant node, edit the
    server, and fill in your Base URL (with the scheme and port, e.g. `http://192.168.1.10:8123`)
    and a Long-Lived Access Token. Same for the MQTT broker on the camera flow.
