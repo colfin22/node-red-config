@@ -587,7 +587,7 @@ One tab consolidates what used to be eleven separate HA infrastructure-alert aut
   | `/ih-esbn-download` | ESB Networks smart-meter download, failure or warning |
   | `/ih-utility-bills` | utility-bills script: bills that could not be read, or a crashed run |
   | `/ih-panda-invoices` | panda-waste-data-scraper: Panda invoice or bin weight run failure |
-  | `/ih-zabbix` | Zabbix problem and recovery events |
+  | `/ih-zabbix` | Zabbix problem and recovery events (Information severity is logged, not pushed) |
   | `/nr-backup-alert` | this repo's own nightly backup, when its secret scan blocks a push |
 
   Every call to these endpoints, to `/uk-event` and to the Paperless tab's `/ih-paperless-doc` is also logged with its source address to `data/webhook_sources.log` — temporary, to build an allow-list.
